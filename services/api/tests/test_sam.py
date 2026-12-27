@@ -97,6 +97,37 @@ def test_deduplication_dates_and_pagination(tmp_path, monkeypatch):
         assert (end - start).days == (29 if "ncode" in request else 1)
 
 
+@pytest.mark.parametrize("first_total,last_id", [(2, "a"), (3, "b")])
+def test_inconsistent_pages_cannot_complete_search(tmp_path, monkeypatch, first_total, last_id):
+    monkeypatch.setattr(daily, "PAGE_SIZE", 1)
+
+    def fetch(_, params):
+        if params.get("ncode") != daily.PRESET.naics_codes[0]:
+            return {"totalRecords": 0}
+        if params["offset"] == 0:
+            return {"totalRecords": first_total, "opportunitiesData": [record(noticeId="a")]}
+        return {"totalRecords": 2, "opportunitiesData": [record(noticeId=last_id)]}
+
+    monkeypatch.setattr(daily, "fetch", fetch)
+    with pytest.raises(daily.SamError, match="SAM.gov"):
+        daily.download("DO_NOT_PERSIST", tmp_path)
+
+
+def test_search_counts_raw_ids_before_filtering(tmp_path, monkeypatch):
+    monkeypatch.setattr(daily, "PAGE_SIZE", 1)
+    rows = [record(), record(noticeId="other", type="Award Notice")]
+
+    def fetch(_, params):
+        if params.get("ncode") != daily.PRESET.naics_codes[0]:
+            return {"totalRecords": 0}
+        return {"totalRecords": 2, "opportunitiesData": [rows[params["offset"]]]}
+
+    monkeypatch.setattr(daily, "fetch", fetch)
+    result = daily.download("DO_NOT_PERSIST", tmp_path)
+    assert not result["partial"]
+    assert [n["id"] for n in result["notices"]] == ["abc123"]
+
+
 def test_partial_when_pages_exceed_cap(tmp_path, monkeypatch):
     monkeypatch.setattr(daily, "PAGE_SIZE", 1)
     client = MagicMock(return_value={"totalRecords": 12, "opportunitiesData": [record()]})

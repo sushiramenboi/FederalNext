@@ -6,13 +6,13 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import Select, and_, desc, func, select
+from sqlalchemy import Select, desc, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.dependencies import get_database
 from app.db.models import Agency, Award, IngestionRun, Vendor
 from app.db.session import Database
-from app.usaspending.preset import as_public_dict
+from app.usaspending.preset import CYBER_IT_V1, as_public_dict
 
 
 router = APIRouter(prefix="/v1", tags=["market"])
@@ -29,7 +29,11 @@ def _award_query(start_date: date | None, end_date: date | None) -> Select[tuple
 
 def _freshness(connection: object) -> datetime | None:
     return connection.scalar(  # type: ignore[attr-defined]
-        select(func.max(IngestionRun.finished_at)).where(and_(IngestionRun.source == "usaspending", IngestionRun.status == "succeeded"))
+        select(func.max(IngestionRun.finished_at)).where(
+            IngestionRun.source == "usaspending",
+            IngestionRun.job_type == CYBER_IT_V1.identifier,
+            IngestionRun.status == "succeeded",
+        )
     )
 
 

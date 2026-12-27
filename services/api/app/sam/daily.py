@@ -73,6 +73,9 @@ def deadline(value: str | None) -> str | None:
 
 
 def notice(row: dict) -> dict | None:
+    ident = row.get("noticeId")
+    if not isinstance(ident, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", ident):
+        raise SamError("Invalid SAM.gov notice identity")
     kind = TYPES.get(re.sub(r"[^a-z]", "", (clean(row.get("type"), 128) or "").lower()))
     title = clean(row.get("title"), 1024)
     naics = clean(row.get("naicsCode"), 6)
@@ -80,9 +83,8 @@ def notice(row: dict) -> dict | None:
     if not kind or not (naics in PRESET.naics_codes or psc in PRESET.psc_codes
                         or any(word in (title or "").casefold() for word in PRESET.keywords)):
         return None
-    ident = row.get("noticeId")
-    if not title or not isinstance(ident, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", ident):
-        raise SamError("Invalid SAM.gov notice identity")
+    if not title:
+        raise SamError("Missing SAM.gov notice title")
     try:
         posted = date.fromisoformat(row["postedDate"][:10])
     except (KeyError, ValueError, TypeError):
@@ -113,6 +115,8 @@ def download(key: str, directory: Path) -> dict:
     # Refresh the core IT codes over 30 days. The broader two-day search
     # also catches notices matching only the preset's PSC or title keywords.
     searches = deque((code, 0) for code in (*PRESET.naics_codes, None))
+    totals: dict[str | None, int] = {}
+    seen: dict[str | None, set[str]] = {}
     notices = {}
     pages = 0
     while searches:
@@ -126,24 +130,31 @@ def download(key: str, directory: Path) -> dict:
             params["ncode"] = code
         data = fetch(key, params)
         pages += 1
-        if not isinstance(data, dict) or not isinstance(data.get("totalRecords"), int):
+        if not isinstance(data, dict) or type(data.get("totalRecords")) is not int:
             raise SamError("Unexpected SAM.gov response")
         total = data["totalRecords"]
+        if totals.setdefault(code, total) != total:
+            raise SamError("SAM.gov result count changed during pagination")
         rows = data.get("opportunitiesData", [] if total == 0 else None)
         if (not isinstance(rows, list) or len(rows) > PAGE_SIZE or total < 0
                 or total < offset * PAGE_SIZE + len(rows)
                 or data.get("offset", offset) != offset):
             raise SamError("Unexpected SAM.gov pagination")
+        # Reconcile raw IDs per search. Overlap across searches is expected.
+        ids = seen.setdefault(code, set())
         for row in rows:
             if not isinstance(row, dict):
                 raise SamError("Unexpected SAM.gov notice")
             item = notice(row)
+            ids.add(row["noticeId"])
             if item:
                 notices[item["id"]] = item
         if offset * PAGE_SIZE + len(rows) < total:
             if len(rows) != PAGE_SIZE:
                 raise SamError("Incomplete SAM.gov page")
             searches.append((code, offset + 1))
+        elif len(ids) != total:
+            raise SamError("SAM.gov distinct notice count mismatch")
     if not pages:
         raise SamError("SAM.gov daily request budget exhausted")
     result = dict(started=started.isoformat(), pages=pages, partial=bool(searches),

@@ -18,9 +18,9 @@ flowchart LR
 Persistent systemd timers start two daily Docker Compose jobs. Times are Pacific.
 
 1. **[USAspending at 5 AM](../services/api/app/usaspending/daily.py)** runs 26 overlapping searches with 100 awards per page. The worker splits date ranges at 10,000 matches and checks distinct counts against the API. It counts identical records once per `generated_internal_id` and rejects conflicting copies.
-2. **[SAM.gov at 6 AM](../services/api/app/sam/daily.py)** requests up to 1,000 notices per page. The worker validates IDs and posting dates, deduplicates by notice ID and limits itself to 10 attempts per day. It flags unfinished searches as partial.
+2. **[SAM.gov at 6 AM](../services/api/app/sam/daily.py)** requests up to 1,000 notices per page. Each completed search must return the reported number of distinct IDs, including notices outside the filter. The worker rejects changing totals, deduplicates across searches and flags unfinished searches as partial after 10 daily attempts.
 3. **PostgreSQL** stages each batch in a transaction. The [award script](../ops/publish_market.psql) preserves newer revisions and reconciles counts and dollar totals before commit. The [notice script](../ops/publish_sam.psql) upserts notices and skips deactivating unseen notices on partial runs.
-4. **[FastAPI](../services/api/app/api/routes/dashboard.py)** reads dashboard panels in one read-only, repeatable-read transaction. Each API worker caches the first vs. latest award comparison until the successful import timestamp changes. [Next.js](../apps/web/lib/api.ts) requests dashboard data with `no-store`.
+4. **[FastAPI](../services/api/app/api/routes/dashboard.py)** reads dashboard panels in one read-only, repeatable-read transaction. Each API worker caches the first vs. latest award comparison until the next successful daily refresh. Manual imports leave that timestamp unchanged. [Next.js](../apps/web/lib/api.ts) requests dashboard data with `no-store`.
 
 [Docker Compose](../compose.yaml) keeps PostgreSQL and FastAPI on a private network. Only Next.js serves browser requests. In the deployed setup a reverse proxy forwards those requests. The public templates omit host-specific routing and credentials.
 
@@ -43,6 +43,8 @@ python -B -m unittest -v tests.test_daily.DailyTests.test_conflicting_or_invalid
 ```
 
 The test submits award `a` twice with conflicting amounts (`$100.01` and `$1.23`). It expects `inconsistent_award` to prevent a silent overwrite. Award `b` has a missing amount and must raise `invalid_award_fields`. A passing run reports `OK` without calling an API or database.
+
+[GitHub Actions](../.github/workflows/ci.yml) runs the API tests excluding database integration. A separate job checks frontend types, runs ESLint and builds the production bundle.
 
 ## Dashboard performance
 

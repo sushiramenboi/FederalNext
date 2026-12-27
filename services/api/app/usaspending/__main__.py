@@ -23,7 +23,7 @@ def main() -> None:
     database = Database(settings)
     try:
         run_id = UsaSpendingIngestion(database.engine, settings).run(args.start_date, args.end_date, args.page_size, args.max_pages)
-        print(f"USAspending ingestion succeeded: run_id={run_id}")
+        print(f"Manual USAspending import finished: run_id={run_id}. Daily freshness unchanged.")
     finally:
         database.dispose()
 

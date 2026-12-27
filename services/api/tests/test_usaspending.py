@@ -1,11 +1,15 @@
-from datetime import date
+from datetime import date, datetime, timezone
+from unittest.mock import MagicMock
 
 import httpx
 import pytest
+from sqlalchemy import create_engine, select
 
+from app.api.routes.market import _freshness
 from app.core.config import Settings
+from app.db.models import IngestionRun
 from app.usaspending.client import UsaSpendingClient, UsaSpendingError
-from app.usaspending.ingestion import normalize_name, parse_date, parse_decimal
+from app.usaspending.ingestion import UsaSpendingIngestion, normalize_name, parse_date, parse_decimal
 from app.usaspending.preset import CYBER_IT_V1, as_public_dict
 
 
@@ -28,6 +32,55 @@ def test_normalizers_handle_missing_and_valid_values() -> None:
     assert parse_date("not-a-date") is None
     assert parse_decimal("123.456") == parse_decimal("123.46")
     assert parse_decimal("bad") is None
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_invalid_page_limits_fail_before_writing(limit):
+    engine = MagicMock()
+    worker = UsaSpendingIngestion(engine, settings(), MagicMock())
+    with pytest.raises(ValueError, match="max_pages"):
+        worker.run(date(2026, 9, 1), date(2026, 9, 1), max_pages=limit)
+    engine.begin.assert_not_called()
+
+
+@pytest.mark.parametrize("limit,rows,status", [
+    (1, [{"Award ID": "A"}], "partial"),
+    (None, [], "partial"),
+    (None, [{"Award ID": "A"}], "succeeded"),
+])
+def test_manual_import_cannot_advance_daily_freshness(limit, rows, status):
+    engine = create_engine("sqlite:///:memory:")
+    runs = IngestionRun.__table__
+    runs.create(engine)
+    client = MagicMock()
+    client.iter_award_pages.return_value = [({}, {"results": rows})]
+    worker = UsaSpendingIngestion(engine, settings(), client)
+    worker._cache_response = MagicMock()
+    worker._upsert_record = MagicMock(return_value=None)
+    worker.run(date(2026, 9, 1), date(2026, 9, 1), max_pages=limit)
+    with engine.begin() as conn:
+        manual = conn.execute(select(runs)).one()
+        assert manual.job_type != CYBER_IT_V1.identifier
+        assert manual.status == status
+        if status == "partial":
+            assert manual.data_freshness_at is None
+        assert _freshness(conn) is None
+        prior = datetime(2026, 8, 31)
+        conn.execute(runs.insert().values(source="usaspending", job_type=CYBER_IT_V1.identifier,
+                                          status="succeeded", finished_at=prior))
+        assert _freshness(conn) == prior
+
+
+@pytest.mark.parametrize("nested", [True, False])
+def test_award_upsert_preserves_codes(nested):
+    codes = {"NAICS": "541512", "PSC": "D301"}
+    row = {"generated_internal_id": "A", "Award ID": "A"}
+    row.update({key: {"code": value} if nested else value for key, value in codes.items()})
+    conn = MagicMock()
+    worker = UsaSpendingIngestion(MagicMock(), settings(), MagicMock())
+    worker._upsert_record(conn, row, datetime.now(timezone.utc))
+    values = conn.execute.call_args.args[0].compile().params
+    assert (values["naics_code"], values["psc_code"]) == ("541512", "D301")
 
 
 def test_client_paginates_using_safe_request_shape(monkeypatch: pytest.MonkeyPatch) -> None:

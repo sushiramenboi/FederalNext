@@ -71,12 +71,16 @@ class UsaSpendingIngestion:
             raise ValueError("end_date must not be before start_date")
         if not 1 <= page_size <= 100:
             raise ValueError("page_size must be between 1 and 100")
+        if max_pages is not None and max_pages < 1:
+            raise ValueError("max_pages must be positive")
 
         preset = get_preset(preset_id)
+        # Only the reconciled daily publisher may advance the preset's refresh time.
+        job_type = f"manual-{preset.identifier}"
         run_id = uuid4()
         started_at = utc_now()
         with self.engine.begin() as connection:
-            connection.execute(insert(IngestionRun).values(id=run_id, source="usaspending", job_type=preset.identifier, status="running", started_at=started_at))
+            connection.execute(insert(IngestionRun).values(id=run_id, source="usaspending", job_type=job_type, status="running", started_at=started_at))
 
         pages_processed = 0
         records_processed = 0
@@ -112,7 +116,9 @@ class UsaSpendingIngestion:
             self._finish_run(run_id, "failed", pages_processed, records_processed, None, "ingestion_error")
             raise RuntimeError("USAspending ingestion failed") from None
 
-        self._finish_run(run_id, "succeeded", pages_processed, records_processed, latest_source_time or utc_now(), None)
+        partial = max_pages is not None or records_processed == 0
+        self._finish_run(run_id, "partial" if partial else "succeeded", pages_processed, records_processed,
+                         None if partial else latest_source_time, None)
         return run_id
 
     @staticmethod
@@ -155,8 +161,8 @@ class UsaSpendingIngestion:
         source_updated_at = parse_datetime(record.get("Last Modified Date"))
         values = {
             "id": uuid4(), "usa_generated_id": generated_id, "award_id": award_id, "vendor_id": vendor_id,
-            "awarding_agency_id": agency_id, "naics_code": self._string(record.get("NAICS"), 6),
-            "psc_code": self._string(record.get("PSC"), 4), "description": self._string(record.get("Description")),
+            "awarding_agency_id": agency_id, "naics_code": self._code(record.get("NAICS"), 6),
+            "psc_code": self._code(record.get("PSC"), 4), "description": self._string(record.get("Description")),
             "base_obligation_date": parse_date(record.get("Base Obligation Date")), "start_date": parse_date(record.get("Start Date")),
             "end_date": parse_date(record.get("End Date")), "obligation_amount": parse_decimal(record.get("Award Amount")),
             "award_type": self._string(record.get("Contract Award Type")) or self._string(record.get("Award Type")),
@@ -190,6 +196,9 @@ class UsaSpendingIngestion:
         values = {"id": uuid4(), "source": "usaspending", "source_recipient_key": key, "canonical_name": name, "normalized_name": normalize_name(name), "uei": uei, "duns": duns, "created_at": fetched_at, "updated_at": fetched_at}
         connection.execute(insert(Vendor).values(**values).on_conflict_do_update(constraint="uq_vendors_source_recipient_key", set_={key: values[key] for key in ("canonical_name", "normalized_name", "uei", "duns", "updated_at")}))
         return connection.scalar(select(Vendor.id).where(and_(Vendor.source == "usaspending", Vendor.source_recipient_key == key)))
+
+    def _code(self, value: object, limit: int) -> str | None:
+        return self._string(value.get("code") if isinstance(value, dict) else value, limit)
 
     @staticmethod
     def _string(value: object, limit: int | None = None) -> str | None:

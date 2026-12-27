@@ -2,12 +2,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import func, select, text
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.dependencies import get_database
+from app.api.routes.market import _freshness
 from app.db.session import Database
-from app.db.models import IngestionRun
 
 router = APIRouter(prefix="/health", tags=["health"])
 
@@ -40,7 +40,7 @@ def usaspending_freshness(request: Request, database: Annotated[Database, Depend
     """Report USAspending freshness without exposing connection or upstream details."""
     try:
         with database.engine.connect() as connection:
-            latest = connection.scalar(select(func.max(IngestionRun.finished_at)).where(IngestionRun.source == "usaspending", IngestionRun.status == "succeeded"))
+            latest = _freshness(connection)
     except (OSError, SQLAlchemyError):
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail={"status": "not_ready"}) from None
     if latest is None:
