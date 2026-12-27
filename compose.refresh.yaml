@@ -1,0 +1,18 @@
+# Reference configuration. See readme.md for prerequisites.
+# Network-only downloader with no database credentials or backend network.
+name: govtracts-demo-refresh
+services:
+  refresh:
+    build: ./services/api
+    entrypoint: ["python", "-m", "app.usaspending.daily"]
+    environment:
+      USASPENDING_READ_TIMEOUT_SECONDS: "60"
+      USASPENDING_MAX_RETRIES: "4"
+    networks: [outbound]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+networks:
+  outbound: {}

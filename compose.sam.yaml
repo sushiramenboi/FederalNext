@@ -1,0 +1,18 @@
+# Reference configuration. See readme.md for prerequisites.
+# Only the short-lived FastAPI backend worker receives the SAM.gov credential.
+name: govtracts-demo-sam
+services:
+  sam-refresh:
+    build: ./services/api
+    entrypoint: ["python", "-m", "app.sam.daily"]
+    env_file:
+      - path: private/sam.env
+        format: raw
+    volumes: [sam-quota:/app/sam-quota]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+volumes:
+  sam-quota:

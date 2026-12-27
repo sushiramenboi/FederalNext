@@ -1,90 +1,29 @@
 # Govtracts
 
-Govtracts is a federal-contract intelligence platform for small cybersecurity and IT vendors. This repository currently contains only the Milestone 1 application foundation; it does not ingest USAspending or SAM.gov data, rank opportunities, or provide authentication.
+Govtracts helps users compare federal Cyber/IT contract awards and find procurement notices. Python workers collect USAspending and SAM.gov data. PostgreSQL stores validated batches, FastAPI serves read-only dashboard queries, and Next.js presents the results.
 
-## Prerequisites
+**[Explore the architecture, data coverage and measured performance](docs/README.md)**
 
-- Node.js 20 or newer with npm
-- Python 3.12 or newer
-- A PostgreSQL database reachable through a private `DATABASE_URL`
+## Follow a record
 
-## Configure local environment files
+- The [award worker](services/api/app/usaspending/daily.py) reconciles overlapping searches by award ID. The [publisher](ops/publish_market.psql) checks counts and dollar totals before committing a batch.
+- The [notice worker](services/api/app/sam/daily.py) caps requests and flags partial downloads. The [notice publisher](ops/publish_sam.psql) keeps previously seen notices active when a search is incomplete.
+- The [dashboard query](services/api/app/api/routes/dashboard.py) groups each award’s cumulative obligations by its original date. Later changes count toward that date. Coverage is incomplete, so the chart cannot measure spending within each period.
 
-Create untracked local files from the examples:
+## Try the data-quality test
 
-```sh
-cd services/api && cp .env.example .env
-cd ../../apps/web && cp .env.example .env.local
-```
-
-Set `DATABASE_URL` only in `services/api/.env`, using the SQLAlchemy Psycopg 3 URL format:
-
-```text
-postgresql+psycopg://<user>:<password>@<host>:5432/<database>
-```
-
-Do not commit either local environment file. `SAM_GOV_API_KEY` is not part of this milestone and is not needed to run the foundation.
-
-## Start the backend
+From the repository root with Python 3.12 and an activated virtual environment, run
 
 ```sh
 cd services/api
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -e '.[dev]'
-uvicorn app.main:create_app --factory --reload
+python -m pip install -r requirements.lock
+python -B -m unittest -v tests.test_daily.DailyTests.test_conflicting_or_invalid_awards_fail
 ```
 
-The endpoints are available at:
+The [test](services/api/tests/test_daily.py) checks conflicting copies of an award and a missing amount. It runs in memory without API credentials or PostgreSQL.
 
-- `GET http://127.0.0.1:8000/health/live` — process liveness; does not contact PostgreSQL.
-- `GET http://127.0.0.1:8000/health/ready` — performs `SELECT 1`; returns `503` with a generic status if PostgreSQL is unavailable.
+## Deployment examples
 
-## Initialize and verify PostgreSQL
+The [Compose configuration](compose.yaml) and [systemd units](ops/) illustrate the deployment. They require a separately provisioned `govtracts_demo` database, the [Alembic schema](services/api/alembic/versions/), a `govtracts_owner` role and a `govtracts_reader` role with read access. The example units assume a checkout at `%h/govtracts`.
 
-With `DATABASE_URL` set privately, first run the read-only preflight:
-
-```sh
-cd services/api
-python -m app.db.preflight
-```
-
-It prints only the active database and database user. If that is the intended Govtracts database, apply the initial schema:
-
-```sh
-alembic upgrade head
-alembic current
-```
-
-The migration creates the foundation tables only: `agencies`, `vendors`, `awards`, `opportunities`, `upstream_cache`, and `ingestion_runs`. It creates no seed data and has no reset or drop command in the normal setup path.
-
-## Start the frontend
-
-```sh
-cd apps/web
-npm install
-npm run dev
-```
-
-Set `NEXT_PUBLIC_API_BASE_URL` in `apps/web/.env.local` when the frontend needs to call a separately hosted API. This value may be public; database URLs and API keys must never use a `NEXT_PUBLIC_` variable.
-
-## Tests and checks
-
-Backend checks:
-
-```sh
-cd services/api
-pytest
-```
-
-The migration integration test is skipped by default. To run it, provide `TEST_DATABASE_URL` for a disposable PostgreSQL database whose name ends in `_test`; it must never point to the Govtracts application database.
-
-Frontend checks:
-
-```sh
-cd apps/web
-npm run lint
-npm run typecheck
-npm run build
-```
+Runtime configuration stays outside Git. The example expects `POSTGRES_PASSWORD` in `private/db.env`, a read-only `DATABASE_URL` in `private/api.env` and `SAM_GOV_API_KEY` in `private/sam.env` for the notice worker only. The repository contains no database snapshot. Refresh scripts contact upstream APIs and write to PostgreSQL. The test above runs independently.

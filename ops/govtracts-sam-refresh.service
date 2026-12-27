@@ -1,0 +1,13 @@
+[Unit]
+Description=Refresh Govtracts Cyber/IT opportunities from SAM.gov
+After=network-online.target
+StartLimitIntervalSec=2h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/govtracts
+ExecStart=/usr/bin/python3 ops/refresh_sam.py
+TimeoutStartSec=15min
+Restart=on-failure
+RestartSec=20min

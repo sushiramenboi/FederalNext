@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh Govtracts opportunities daily at 6 AM Pacific
+
+[Timer]
+OnCalendar=*-*-* 06:00:00 America/Los_Angeles
+Persistent=true
+
+[Install]
+WantedBy=timers.target

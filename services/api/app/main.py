@@ -6,7 +6,10 @@ from typing import AsyncIterator
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.dashboard import GrowthIndex, router as dashboard_router
 from app.api.routes.health import router as health_router
+from app.api.routes.market import router as market_router
+from app.api.routes.opportunities import router as opportunities_router
 from app.core.config import Settings, load_settings
 from app.db.session import Database
 
@@ -18,7 +21,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.settings = resolved_settings
         app.state.database = Database(resolved_settings)
+        app.state.growth_index = GrowthIndex()
         try:
             yield
         finally:
@@ -33,4 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=[],
     )
     app.include_router(health_router)
+    app.include_router(market_router)
+    app.include_router(dashboard_router)
+    app.include_router(opportunities_router)
     return app
