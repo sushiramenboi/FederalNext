@@ -1,0 +1,5 @@
+-- Run once as the database owner for the read-only API.
+GRANT SELECT (notice_id, title, solicitation_number, organization_path, organization_code,
+              opportunity_type, set_aside_label, set_aside_code, naics_code, posted_date,
+              response_deadline, active, place_of_performance_state, last_seen_at)
+ON public.opportunities TO govtracts_reader;

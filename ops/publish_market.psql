@@ -1,0 +1,137 @@
+BEGIN;
+SET LOCAL ROLE govtracts_owner;
+SET LOCAL search_path = pg_temp, public;
+SET LOCAL TIME ZONE 'UTC';
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '90s';
+
+DO $$
+BEGIN
+  IF current_database() <> 'govtracts_demo'
+     OR (SELECT version_num FROM public.alembic_version) IS DISTINCT FROM '20260913_0001'
+     OR NOT pg_try_advisory_xact_lock(7210901)
+  THEN RAISE EXCEPTION 'Wrong database, unexpected schema or another refresh is running'; END IF;
+END $$;
+
+CREATE TEMP TABLE summary (info jsonb NOT NULL);
+CREATE TEMP TABLE incoming (item jsonb NOT NULL);
+COPY summary FROM STDIN WITH (FORMAT csv, QUOTE E'\x01', DELIMITER E'\t');
+-- COPY DATA HERE
+
+CREATE TEMP TABLE stage AS
+SELECT item->'raw' AS r, item->>'url' AS url, item->>'normalized' AS normalized,
+       item#>>'{raw,generated_internal_id}' AS key,
+       item#>>'{raw,Recipient UEI}' AS uei,
+       item#>>'{raw,Awarding Agency Code}' AS agency,
+       (item#>>'{raw,Last Modified Date}')::timestamptz AS modified
+FROM incoming;
+ALTER TABLE stage ADD PRIMARY KEY (key);
+ALTER TABLE stage ALTER COLUMN modified SET NOT NULL;
+ANALYZE stage;
+
+DO $$
+DECLARE received bigint; amount numeric;
+BEGIN
+  SELECT count(*), sum((r->>'Award Amount')::numeric) INTO received, amount FROM stage;
+  IF received = 0 OR received IS DISTINCT FROM (SELECT (info->>'awards')::bigint FROM summary)
+  THEN RAISE EXCEPTION 'Download award count mismatch: received %', received; END IF;
+  IF amount IS DISTINCT FROM (SELECT (info->>'amount')::numeric FROM summary)
+  THEN RAISE EXCEPTION 'Download amount mismatch: received %', amount; END IF;
+END $$;
+
+-- Overlapping searches can return an earlier revision of an award. Keep the
+-- newer database row, including its links, and ignore the earlier names too.
+CREATE TEMP TABLE retained AS
+SELECT s.key, s.modified AS incoming_time, a.source_updated_at AS stored_time,
+       (s.r->>'Award Amount')::numeric AS incoming_amount, to_jsonb(a) AS original
+FROM stage s JOIN awards a ON a.usa_generated_id=s.key
+WHERE a.source_updated_at > s.modified;
+
+CREATE TEMP VIEW eligible AS
+SELECT s.* FROM stage s WHERE NOT EXISTS (SELECT FROM retained r WHERE r.key=s.key);
+
+DO $$
+DECLARE skipped bigint;
+BEGIN
+  SELECT count(*) INTO skipped FROM retained;
+  IF NOT EXISTS (SELECT FROM eligible)
+  THEN RAISE EXCEPTION 'All % incoming award versions are older than stored records', skipped; END IF;
+  IF skipped > 0 THEN
+    RAISE NOTICE 'Kept % newer stored awards. Example (id, incoming, stored): %', skipped,
+        (SELECT (key, incoming_time, stored_time) FROM retained ORDER BY key LIMIT 1);
+  END IF;
+END $$;
+
+-- Pick the newest name per identity. Keep the existing recipient key if the API omits it.
+INSERT INTO agencies (id, source, external_code, name, tier, created_at, updated_at)
+SELECT gen_random_uuid(), 'usaspending', agency, name, 'toptier', now(), now()
+FROM (
+  SELECT DISTINCT ON (agency) agency, trim(r->>'Awarding Agency') AS name
+  FROM eligible ORDER BY agency, modified DESC, key
+) ranked
+ON CONFLICT (source, external_code, tier) DO UPDATE SET name=excluded.name, updated_at=now()
+WHERE agencies.name IS DISTINCT FROM excluded.name;
+
+INSERT INTO vendors (id, source, source_recipient_key, canonical_name, normalized_name, uei, duns, created_at, updated_at)
+SELECT gen_random_uuid(), 'usaspending', coalesce(v.source_recipient_key, x.recipient, 'uei:' || x.uei),
+       x.name, x.normalized, x.uei, coalesce(x.duns,v.duns), now(), now()
+FROM (
+  SELECT DISTINCT ON (uei) uei, normalized, trim(r->>'Recipient Name') AS name,
+         nullif(r->>'recipient_id','') AS recipient, r->>'Recipient DUNS Number' AS duns
+  FROM eligible ORDER BY uei, modified DESC, key
+) x
+LEFT JOIN vendors v ON v.source='usaspending' AND v.uei=x.uei
+ON CONFLICT (source, source_recipient_key) DO UPDATE SET
+    canonical_name=excluded.canonical_name, normalized_name=excluded.normalized_name,
+    duns=excluded.duns, updated_at=now()
+WHERE (vendors.canonical_name, vendors.duns) IS DISTINCT FROM (excluded.canonical_name, excluded.duns);
+
+INSERT INTO awards (
+    id, usa_generated_id, award_id, vendor_id, awarding_agency_id, naics_code, psc_code, description,
+    base_obligation_date, start_date, end_date, obligation_amount, award_type, source_url, raw_payload,
+    source_updated_at, fetched_at, created_at, updated_at
+)
+SELECT gen_random_uuid(), s.key, r->>'Award ID', v.id, a.id, r#>>'{NAICS,code}', r#>>'{PSC,code}',
+       trim(r->>'Description'), (r->>'Base Obligation Date')::date, (r->>'Start Date')::date,
+       (r->>'End Date')::date, (r->>'Award Amount')::numeric(18,2), coalesce(r->>'Contract Award Type',r->>'Award Type'),
+       s.url, r, s.modified, now(), now(), now()
+FROM eligible s
+JOIN vendors v ON v.source='usaspending' AND v.uei=s.uei
+JOIN agencies a ON a.source='usaspending' AND a.tier='toptier' AND a.external_code=s.agency
+ON CONFLICT (usa_generated_id) DO UPDATE SET
+    award_id=excluded.award_id, vendor_id=excluded.vendor_id, awarding_agency_id=excluded.awarding_agency_id,
+    naics_code=excluded.naics_code, psc_code=excluded.psc_code, description=excluded.description,
+    base_obligation_date=excluded.base_obligation_date, start_date=excluded.start_date, end_date=excluded.end_date,
+    obligation_amount=excluded.obligation_amount, award_type=excluded.award_type, source_url=excluded.source_url,
+    raw_payload=excluded.raw_payload, source_updated_at=excluded.source_updated_at, fetched_at=now(), updated_at=now()
+WHERE (awards.source_updated_at IS NULL OR awards.source_updated_at <= excluded.source_updated_at)
+  AND awards.raw_payload IS DISTINCT FROM excluded.raw_payload;
+
+DO $$
+DECLARE matched bigint; total numeric;
+BEGIN
+  -- Verify retained rows independently. Use their incoming amounts only to
+  -- reconcile the download, never as replacements for the stored amounts.
+  IF EXISTS (SELECT FROM retained r LEFT JOIN awards a ON a.usa_generated_id=r.key
+             WHERE to_jsonb(a) IS DISTINCT FROM r.original)
+  THEN RAISE EXCEPTION 'Newer stored award changed during import'; END IF;
+  SELECT count(*), sum(a.obligation_amount) INTO matched, total
+  FROM eligible s JOIN awards a ON a.usa_generated_id=s.key
+  WHERE a.raw_payload=s.r AND a.source_updated_at=s.modified
+    AND a.obligation_amount=(s.r->>'Award Amount')::numeric
+    AND a.vendor_id IS NOT NULL AND a.awarding_agency_id IS NOT NULL;
+  SELECT matched + count(*), total + coalesce(sum(incoming_amount), 0)
+  INTO matched, total FROM retained;
+  IF matched IS DISTINCT FROM (SELECT (info->>'awards')::bigint FROM summary)
+     OR total IS DISTINCT FROM (SELECT (info->>'amount')::numeric FROM summary)
+  THEN RAISE EXCEPTION 'Stored awards failed reconciliation'; END IF;
+END $$;
+
+INSERT INTO ingestion_runs (
+    id, source, job_type, status, pages_processed, records_processed, started_at, finished_at, data_freshness_at
+)
+SELECT gen_random_uuid(), 'usaspending', 'cyber-it-v1', 'succeeded', (info->>'pages')::int, (info->>'records')::int,
+       (info->>'started')::timestamptz, clock_timestamp(), (SELECT max(modified) FROM eligible)
+FROM summary RETURNING id, finished_at;
+SELECT count(*), sum(obligation_amount) FROM awards;
+-- The caller commits only after successful validation. A trial always rolls back.

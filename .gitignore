@@ -1,8 +1,40 @@
-# Environment and secrets
+# Local credentials and operator files
+private/
 .env
 .env.*
-!.env.example
-!.env.*.example
+*.env
+*.env.*
+!apps/web/.env.example
+!services/api/.env.example
+.aws/
+.ssh/
+.docker/
+.npmrc
+.pypirc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.kdbx
+/LIVE.md
+/README.md
+/compose.site.yaml
+/compose.override.y*ml
+
+# Local data, backups and release output
+backups/
+*.dump
+*.bak
+*.sql
+*.sqlite*
+*.db
+*.tar
+*.tar.*
+*.gz
+*.zip
+*.log
+*.lock.local
 
 # Python
 __pycache__/
@@ -22,16 +54,10 @@ node_modules/
 out/
 *.tsbuildinfo
 
-# OS and editor files
+# Tools and editors
+.agents/
+.codex/
+.gitnexus/
 .DS_Store
 .idea/
 .vscode/
-
-
-#added by me
-.env
-.env.local
-__pycache__/
-.venv/
-node_modules/
-.next/

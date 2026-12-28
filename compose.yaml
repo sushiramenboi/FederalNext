@@ -1,0 +1,80 @@
+# Reference configuration. See readme.md for prerequisites.
+name: govtracts-demo
+
+services:
+  db:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    env_file: private/db.env
+    environment:
+      POSTGRES_DB: govtracts_demo
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=en_US.utf8 --auth-host=scram-sha-256"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [private]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
+      interval: 10s
+      timeout: 4s
+      retries: 8
+      start_period: 15s
+    security_opt: [no-new-privileges:true]
+
+  market-api:
+    build: ./services/api
+    restart: unless-stopped
+    env_file: private/api.env
+    environment:
+      APP_ENV: production
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      private:
+        aliases: [api]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=3).read()"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  web:
+    build: ./apps/web
+    restart: unless-stopped
+    environment:
+      INTERNAL_API_BASE_URL: http://api:8000
+      TZ: America/Los_Angeles
+      NEXT_TELEMETRY_DISABLED: "1"
+    depends_on:
+      market-api:
+        condition: service_healthy
+    networks: [private, local]
+    ports: ["127.0.0.1:3000:3000"]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  private:
+    internal: true
+  local:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"
+
+volumes:
+  pgdata:

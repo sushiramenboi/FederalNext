@@ -1,0 +1,57 @@
+BEGIN;
+SET LOCAL ROLE govtracts_owner;
+SET LOCAL search_path = pg_temp, public;
+SET LOCAL TIME ZONE 'UTC';
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
+
+DO $$
+BEGIN
+  IF current_database() <> 'govtracts_demo'
+     OR (SELECT version_num FROM public.alembic_version) IS DISTINCT FROM '20260913_0001'
+     OR NOT pg_try_advisory_xact_lock(7210902)
+  THEN RAISE EXCEPTION 'Wrong database, unexpected schema or another SAM.gov refresh is running'; END IF;
+END $$;
+
+CREATE TEMP TABLE batch (data jsonb NOT NULL);
+COPY batch FROM STDIN WITH (FORMAT csv, QUOTE E'\x01', DELIMITER E'\t');
+-- COPY DATA HERE
+
+INSERT INTO opportunities (
+  notice_id, solicitation_number, title, organization_path, organization_code, opportunity_type,
+  set_aside_code, set_aside_label, naics_code, posted_date, response_deadline, active,
+  place_of_performance_state, source_url, last_seen_at, created_at, updated_at
+)
+SELECT n.id, n.number, n.title, n.agency, n.code, n.kind, n.set_aside_code, n.set_aside, n.naics,
+       n.posted, n.deadline, n.active, n.state, 'https://sam.gov/opp/' || n.id || '/view',
+       now(), now(), now()
+FROM batch, jsonb_to_recordset(data->'notices') AS n(
+    id text, number text, title text, agency text, code text, kind text, set_aside_code text,
+    set_aside text, naics text, posted date, deadline timestamptz, active boolean, state text
+)
+ON CONFLICT (notice_id) DO UPDATE SET
+  solicitation_number=excluded.solicitation_number, title=excluded.title,
+  organization_path=excluded.organization_path, organization_code=excluded.organization_code,
+  opportunity_type=excluded.opportunity_type, set_aside_code=excluded.set_aside_code,
+  set_aside_label=excluded.set_aside_label, naics_code=excluded.naics_code,
+  posted_date=excluded.posted_date, response_deadline=excluded.response_deadline,
+  active=excluded.active, place_of_performance_state=excluded.place_of_performance_state,
+  source_url=excluded.source_url, last_seen_at=now(), updated_at=now();
+
+-- A notice may be withdrawn or superseded and disappear from searches. Only
+-- retire it when its entire search window was successfully refreshed.
+UPDATE opportunities o SET active=false, updated_at=now()
+FROM batch
+WHERE NOT (data->>'partial')::boolean AND o.active AND o.last_seen_at < now()
+  AND o.source_url = 'https://sam.gov/opp/' || o.notice_id || '/view'
+  AND o.posted_date >= (data->>'started')::date -
+      CASE WHEN (data->'core_naics') ? o.naics_code THEN 29 ELSE 1 END;
+
+INSERT INTO ingestion_runs (id, source, job_type, status, pages_processed, records_processed,
+                            started_at, finished_at, data_freshness_at)
+SELECT gen_random_uuid(), 'sam.gov', 'cyber-it-v1',
+       CASE WHEN (data->>'partial')::boolean THEN 'partial' ELSE 'succeeded' END,
+       (data->>'pages')::int, jsonb_array_length(data->'notices'),
+       (data->>'started')::timestamptz, clock_timestamp(), now()
+FROM batch RETURNING status, pages_processed, records_processed;
+COMMIT;

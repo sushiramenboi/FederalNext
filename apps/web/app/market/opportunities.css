@@ -1,0 +1,104 @@
+#govtracts-market .gt-tabs {
+  display:flex; align-items:stretch; gap:clamp(18px,3cqw,42px); padding:0 var(--gt-space);
+  background:#0b0c0d; border-bottom:1px solid var(--gt-edge);
+}
+#govtracts-market .gt-tabs a {
+  display:flex; align-items:center; justify-content:center; gap:8px; font-size:13px; font-weight:500;
+  min-height:48px; color:#b5b6bb; border-bottom:2px solid transparent; padding-top:2px; text-decoration:none;
+}
+#govtracts-market .gt-tabs a[aria-current] { color:var(--gt-gold); border-color:currentColor }
+#govtracts-market .gt-tabs a:hover { color:#fff0d0 }
+#govtracts-market .gt-tabs .gt-ico { width:16px; height:16px }
+#govtracts-market :is(a,select):focus-visible { outline:2px solid var(--gt-gold); outline-offset:2px }
+#govtracts-market .gt-opps { padding-bottom:30px }
+#govtracts-market .gt-leads { overflow:hidden }
+#govtracts-market .gt-lead-intro {
+  display:flex; align-items:center; justify-content:space-between; gap:20px;
+  padding:var(--gt-in) var(--gt-in) 18px;
+}
+#govtracts-market .gt-opps h2 { font-size:clamp(19px,2cqw,24px); font-weight:540; letter-spacing:-.035em }
+#govtracts-market .gt-opps p { font-size:13px; color:var(--gt-muted); line-height:1.55; margin-top:6px }
+#govtracts-market .gt-pulse { display:flex; flex:none; color:var(--gt-muted); font-size:12px }
+#govtracts-market .gt-pulse span { padding:0 24px; border-left:1px solid #333437 }
+#govtracts-market .gt-pulse span:last-child { padding-right:0 }
+#govtracts-market .gt-pulse strong { display:block; font-size:23px; letter-spacing:-.035em; font-weight:520; color:var(--gt-gold) }
+#govtracts-market .gt-lead-filters {
+  display:flex; gap:14px; align-items:center; flex-wrap:wrap; padding:0 var(--gt-in) var(--gt-in); font-size:13px;
+}
+#govtracts-market .gt-lead-filters .gt-field { flex:1; min-width:230px; min-height:39px }
+#govtracts-market .gt-lead-filters select {
+  padding:0 10px; height:39px; border:1px solid #37383b; border-radius:8px; background:#141517; color:#e4e4e6;
+}
+#govtracts-market .gt-lead-check { display:flex; gap:8px; align-items:center; cursor:pointer; color:#d8d9dc }
+#govtracts-market .gt-lead-check input { width:16px; height:16px; accent-color:var(--gt-gold) }
+#govtracts-market .gt-lead-filters button {
+  font-weight:600; border-radius:7px; background:var(--gt-gold); padding:0 20px; min-height:39px; color:#231a0b;
+}
+#govtracts-market .gt-lead-filters button:hover { background:#ffdb98 }
+#govtracts-market .gt-lead-filters a { padding:8px 4px; color:#d2d2d6 }
+#govtracts-market :is(.gt-lead,.gt-lead-columns) {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,26%) 130px; gap:10px 30px;
+  padding:20px var(--gt-in); border-top:1px solid var(--gt-edge); overflow-wrap:anywhere;
+}
+#govtracts-market .gt-lead-columns {
+  padding-block:11px; color:#babac0; background:#17181a; font-weight:500; font-size:12px;
+}
+#govtracts-market .gt-lead-columns span:last-child { text-align:right }
+#govtracts-market .gt-lead:hover { background:#141517 }
+#govtracts-market .gt-lead-meta { display:flex; flex-wrap:wrap; gap:4px 12px; color:var(--gt-muted); font-size:12px }
+#govtracts-market .gt-lead-meta span:first-child { color:#e3c897 }
+#govtracts-market .gt-lead h3 { font-size:16px; font-weight:530; margin-top:6px; letter-spacing:-.02em }
+#govtracts-market .gt-lead h3 a { color:var(--gt-ink) }
+#govtracts-market .gt-lead h3 .gt-ico { display:inline-block; width:16px; height:16px; vertical-align:-2px; margin-left:4px; color:var(--gt-gold) }
+#govtracts-market .gt-lead p { font-size:12px; color:#b2b3b9 }
+#govtracts-market .gt-lead-org { color:#d9dade; font-size:13px }
+#govtracts-market .gt-lead small { display:block; font-size:12px; color:var(--gt-muted); margin-top:4px }
+#govtracts-market .gt-when { text-align:right; font-size:13px; font-variant-numeric:tabular-nums }
+#govtracts-market .gt-when span { display:block; margin-top:5px; font-size:12px; color:var(--gt-muted) }
+#govtracts-market .gt-when span[data-soon=true] { color:var(--gt-gold) }
+#govtracts-market .gt-related { margin-top:12px; padding-left:12px; border-left:2px solid #77603c; font-size:13px }
+#govtracts-market .gt-lead-pages {
+  display:flex; align-items:center; gap:20px; border-top:1px solid var(--gt-edge);
+  padding:10px var(--gt-in); font-size:13px; color:var(--gt-muted);
+}
+#govtracts-market .gt-lead-pages span { margin-right:auto }
+#govtracts-market .gt-lead-pages a { padding-block:10px }
+#govtracts-market .gt-lead-empty { padding:clamp(36px,7cqw,85px) 20px; text-align:center }
+#govtracts-market .gt-lead-empty .gt-ico { width:32px; height:32px; margin:0 auto 18px; color:var(--gt-gold) }
+#govtracts-market .gt-lead-empty p { max-width:53ch; margin:10px auto 0; text-wrap:balance }
+#govtracts-market .gt-lead-empty a { display:inline-block; margin:18px 12px 0; font-size:13px; font-weight:500 }
+@container (max-width:880px) {
+  #govtracts-market .gt-tabs { justify-content:space-between; gap:4px }
+  #govtracts-market .gt-tabs a { font-size:12px; gap:5px }
+  #govtracts-market .gt-lead-filters .gt-field { flex-basis:100%; min-width:0 }
+  #govtracts-market .gt-lead-filters button { margin-left:auto }
+  #govtracts-market .gt-pulse span { padding-inline:15px }
+}
+@container (max-width:740px) {
+  #govtracts-market .gt-tabs a { min-height:53px; flex:1; flex-direction:column; gap:3px }
+  #govtracts-market .gt-tabs .gt-long { display:none }
+  #govtracts-market .gt-tabs .gt-short { display:inline }
+  #govtracts-market .gt-lead-intro { align-items:flex-start; flex-direction:column; gap:10px }
+  #govtracts-market .gt-pulse { gap:16px }
+  #govtracts-market .gt-pulse span { padding:0; border:0 }
+  #govtracts-market .gt-pulse strong { display:inline; margin-right:5px; font-size:16px }
+  #govtracts-market .gt-lead-columns { display:none }
+  #govtracts-market .gt-lead { grid-template-columns:minmax(0,1fr) auto; gap:12px; padding-block:16px }
+  #govtracts-market .gt-lead-main { grid-column:1/-1 }
+  #govtracts-market .gt-lead-filters { gap:10px }
+  #govtracts-market .gt-lead-filters .gt-field input { font-size:16px }
+  #govtracts-market .gt-lead-filters .gt-field input::placeholder { font-size:13px }
+  #govtracts-market .gt-lead-filters :is(button,select) { min-height:44px }
+}
+@container (max-width:545px) {
+  #govtracts-market .gt-lead-filters select { width:100% }
+  #govtracts-market .gt-lead-check { flex:1; font-size:12px }
+  #govtracts-market .gt-lead-filters button { padding-inline:14px }
+  #govtracts-market .gt-opps .gt-hero h1 { max-width:75% }
+  #govtracts-market .gt-opps .gt-meta { max-width:78% }
+  #govtracts-market .gt-pulse { flex-wrap:wrap; gap:2px 14px }
+  #govtracts-market .gt-lead-pages { gap:12px; font-size:12px }
+}
+@container (max-width:545px) {
+  #govtracts-market .gt-opps .gt-hero::after { mask-image:linear-gradient(90deg, transparent 26%, black 57%) }
+}
