@@ -1,19 +1,21 @@
-# Govtracts
+# FederalNext
 
-Govtracts helps you find open federal IT and cybersecurity bids and see who won similar contracts. Bid notices come from SAM.gov and award records come from USAspending.
+[FederalNext](https://federalnext.com/) helps you find open federal IT and cybersecurity bids and see who won similar contracts. Bid notices come from SAM.gov and award records come from USAspending.
+
+As of December 29, 2026, the [market dashboard](https://federalnext.com/market) listed **24,591 awards** issued by **66 agencies** to **3,964 distinct awardees**.
 
 **Next.js · TypeScript · FastAPI · Python · PostgreSQL · Docker** &nbsp; [Architecture and benchmarks](docs/README.md)
 
-![Govtracts market overview with award totals and a chart of cumulative obligations by original award year](docs/screenshots/market-overview.png)
+![Market overview with award totals and a chart of cumulative obligations by original award year](docs/screenshots/market-overview.png)
 
-The December 27, 2026 snapshot covers **23,487 awards** to **3,887 awardees** across **66 agencies**.
+*These screenshots show the December 27, 2026 version, before the project became FederalNext.*
 
 ## Bid research on mobile
 
 Use **Open Opportunities** to filter bids by deadline or set-aside. **Recompete Radar** looks for new notices that might be related to contracts ending within 180 days. In the Medicare example below, the agency, industry code and three keywords match.
 
 <p align="center">
-  <a href="docs/screenshots/home-mobile.png"><img src="docs/screenshots/home-mobile.png" width="32%" alt="Govtracts mobile homepage with links to find opportunities and explore awards"></a>
+  <a href="docs/screenshots/home-mobile.png"><img src="docs/screenshots/home-mobile.png" width="32%" alt="Mobile homepage with links to find opportunities and explore awards"></a>
   <a href="docs/screenshots/open-opportunities-mobile.png"><img src="docs/screenshots/open-opportunities-mobile.png" width="32%" alt="Open Opportunities showing 26 notices, deadline filters and two bids due the next day"></a>
   <a href="docs/screenshots/recompete-radar-mobile.png"><img src="docs/screenshots/recompete-radar-mobile.png" width="32%" alt="Recompete Radar matching a Medicare Part D contract to a possible follow-on notice on SAM.gov"></a>
 </p>

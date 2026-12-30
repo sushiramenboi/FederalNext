@@ -1,6 +1,6 @@
-# Govtracts
+# FederalNext
 
-Govtracts brings federal Cyber/IT contract awards from USAspending and procurement notices from SAM.gov into one dashboard. A [shared filter](../services/api/app/usaspending/preset.py) selects industry codes (NAICS), product and service codes (PSC) and keywords. It can miss relevant records.
+[FederalNext](https://federalnext.com/) combines federal IT and cybersecurity contract awards from USAspending with procurement notices from SAM.gov in one dashboard. A [shared filter](../services/api/app/usaspending/preset.py) selects industry codes (NAICS), product and service codes (PSC) and keywords. It can miss relevant records.
 
 ## How data reaches the dashboard
 
