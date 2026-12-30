@@ -6,18 +6,16 @@ As of December 29, 2026, the [market dashboard](https://federalnext.com/market) 
 
 **Next.js · TypeScript · FastAPI · Python · PostgreSQL · Docker** &nbsp; [Architecture and benchmarks](docs/README.md)
 
-![Market overview with award totals and a chart of cumulative obligations by original award year](docs/screenshots/market-overview.png)
-
-*These screenshots show the December 27, 2026 version, before the project became FederalNext.*
+![FederalNext market overview showing $188.89B in obligations, 24,591 awards, 3,964 awardees and 66 agencies, with a chart by original award year](docs/screenshots/market-overview.jpg)
 
 ## Bid research on mobile
 
-Use **Open Opportunities** to filter bids by deadline or set-aside. **Recompete Radar** looks for new notices that might be related to contracts ending within 180 days. In the Medicare example below, the agency, industry code and three keywords match.
+Use **Open Opportunities** to filter bids by deadline or set-aside. In **Recompete Radar**, select **With SAM.gov matches** to see possible follow-on notices for contracts ending within 180 days. In the Medicare Part D example below, the agency, industry code and three keywords match.
 
 <p align="center">
-  <a href="docs/screenshots/home-mobile.png"><img src="docs/screenshots/home-mobile.png" width="32%" alt="Mobile homepage with links to find opportunities and explore awards"></a>
-  <a href="docs/screenshots/open-opportunities-mobile.png"><img src="docs/screenshots/open-opportunities-mobile.png" width="32%" alt="Open Opportunities showing 26 notices, deadline filters and two bids due the next day"></a>
-  <a href="docs/screenshots/recompete-radar-mobile.png"><img src="docs/screenshots/recompete-radar-mobile.png" width="32%" alt="Recompete Radar matching a Medicare Part D contract to a possible follow-on notice on SAM.gov"></a>
+  <a href="docs/screenshots/home-mobile.jpg"><img src="docs/screenshots/home-mobile.jpg" width="32%" alt="FederalNext mobile homepage with links to find opportunities and explore awards"></a>
+  <a href="docs/screenshots/open-opportunities-mobile.jpg"><img src="docs/screenshots/open-opportunities-mobile.jpg" width="32%" alt="Open Opportunities showing 26 notices, deadline filters and two bids due the next day"></a>
+  <a href="docs/screenshots/recompete-radar-mobile.jpg"><img src="docs/screenshots/recompete-radar-mobile.jpg" width="32%" alt="Recompete Radar matching a Medicare Part D contract to a possible follow-on notice on SAM.gov"></a>
 </p>
 
 ## How the dashboard gets its data
